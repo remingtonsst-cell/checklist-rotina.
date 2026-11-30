@@ -141,7 +141,7 @@ textarea.campo{height:110px;font-family:ui-monospace,monospace;font-size:13px;ma
     <div class="placar">
       <div><div class="n" id="ptsDia">0</div><div class="l" id="ptsDiaRot">pontos hoje</div></div>
       <div><div class="n" id="ptsSemana">0</div><div class="l">pontos na semana</div></div>
-      <div><div class="n" id="seq">0</div><div class="l">manhãs seguidas</div></div>
+      <div><div class="n" id="pctDia">0%</div><div class="l" id="pctRot">do máximo hoje</div></div>
     </div>
     <div class="meta"><div id="barraMeta"></div></div>
     <div class="metaTxt"><span id="metaTxt">Meta da semana: 1000</span><span id="metaPct">0%</span></div>
@@ -360,6 +360,13 @@ function sequenciaAtual(){
   if(k !== hoje || !manhaCompleta(k)) k = deslocar(k, -1);
   return k < INICIO ? 0 : sequenciaAte(k);
 }
+// Máximo possível no dia: todos os itens no horário, todos os blocos completos e o bônus de manhãs seguidas possível até esse dia.
+function maxDia(k){
+  const itens = BLOCOS.reduce((s,b)=> s + b.itens.length, 0);
+  let n = 1, x = k;
+  while(n < SEQ_MAX / PTS_SEQ && deslocar(x, -1) >= INICIO){ n++; x = deslocar(x, -1); }
+  return itens * PTS_NO_HORARIO + BLOCOS.length * PTS_BLOCO + Math.min(PTS_SEQ * n, SEQ_MAX);
+}
 function meta(){ return estado.meta || META_PADRAO; }
 
 function renderTopo(){
@@ -372,7 +379,9 @@ function renderTopo(){
   $('ptsDia').textContent = pontosDia(vista);
   $('ptsDiaRot').textContent = vista === hoje ? 'pontos hoje' : 'pontos no dia';
   $('ptsSemana').textContent = total;
-  $('seq').textContent = sequenciaAtual();
+  const pd = Math.min(100, Math.round(pontosDia(vista) / maxDia(vista) * 100));
+  $('pctDia').textContent = pd + '%';
+  $('pctRot').textContent = vista === hoje ? 'do máximo hoje' : 'do máximo no dia';
   $('barraMeta').style.width = pct + '%';
   $('metaTxt').textContent = 'Meta da semana: ' + meta();
   $('metaPct').textContent = pct + '%';
