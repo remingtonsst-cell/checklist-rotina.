@@ -195,8 +195,22 @@ textarea.campo{height:110px;font-family:ui-monospace,monospace;font-size:13px;ma
   </section>
 
   <section class="painel">
+    <h2>Sincronizar na nuvem</h2>
+    <div id="syncOff">
+      <p>Com a senha, os pontos ficam guardados na nuvem e aparecem iguais no celular e no computador.</p>
+      <div class="linhaMeta"><input class="campo" type="password" id="syncSenha" placeholder="Senha" autocomplete="current-password" aria-label="Senha da sincronização"><button class="btn" id="syncEntrar">Entrar</button></div>
+    </div>
+    <div id="syncOn" style="display:none">
+      <p id="syncStatus">Sincronizado.</p>
+      <button class="btn sec" id="syncAgora">Sincronizar agora</button>
+      <button class="btn sec" id="syncSair">Sair deste aparelho</button>
+    </div>
+    <p id="syncAviso"></p>
+  </section>
+
+  <section class="painel">
     <h2>Backup</h2>
-    <p>Os dados ficam só neste aparelho. O backup copia tudo em texto, para guardar ou levar para outro lugar.</p>
+    <p>O backup copia tudo em texto, para guardar ou levar para outro lugar.</p>
     <button class="btn sec" id="backupBtn">Copiar backup</button>
     <button class="btn sec" id="restaurarAbrir">Restaurar backup</button>
     <div id="restaurarBox" style="display:none">
@@ -278,7 +292,9 @@ function carregar(){
 }
 let estado = carregar();
 if(!estado.dias) estado.dias = {};
-function salvar(){
+function marcar(){ diaOf(vista).u = Date.now(); }
+function salvar(semSync){
+  if(!semSync) agendarSync();
   try {
     localStorage.setItem(KEY, JSON.stringify(estado));
     $('salvo').textContent = 'Salvo automaticamente às ' + new Date().toLocaleTimeString('pt-BR',{hour:'2-digit', minute:'2-digit'});
@@ -478,7 +494,7 @@ $('blocos').addEventListener('click', e=>{
     if(dd.c) delete dd.c[kk];
     if(dd.t) delete dd.t[kk];
     if(status(vista, kk) === v) delete dd.s[kk]; else dd.s[kk] = v;
-    salvar(); renderTudo();
+    marcar(); salvar(); renderTudo();
     return;
   }
   const b = e.target.closest('.anotar');
@@ -489,13 +505,13 @@ $('blocos').addEventListener('click', e=>{
 $('blocos').addEventListener('input', e=>{
   if(!e.target.matches('.obsItem')) return;
   const dd = diaOf(vista); dd.n = dd.n || {};
-  dd.n[e.target.dataset.n] = e.target.value; salvar();
+  dd.n[e.target.dataset.n] = e.target.value; marcar(); salvar();
 });
-$('obs').addEventListener('input', e=>{ diaOf(vista).obs = e.target.value; salvar(); });
+$('obs').addEventListener('input', e=>{ diaOf(vista).obs = e.target.value; marcar(); salvar(); });
 $('copiar').addEventListener('click', ()=> copiarTexto(exportar(), 'Histórico copiado. Agora é só colar na planilha.', avisar));
 $('metaBtn').addEventListener('click', ()=>{
   const v = parseInt($('metaIn').value, 10);
-  if(v >= 100){ estado.meta = v; salvar(); renderTudo(); }
+  if(v >= 100){ estado.meta = v; estado.mu = Date.now(); salvar(); renderTudo(); }
 });
 $('backupBtn').addEventListener('click', ()=> copiarTexto(JSON.stringify(estado), 'Backup copiado. Guarde o texto numa nota ou cole em "Restaurar backup" no app.', avisarBackup));
 $('restaurarAbrir').addEventListener('click', ()=>{ const b = $('restaurarBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; });
@@ -526,7 +542,72 @@ if('serviceWorker' in navigator && location.protocol === 'https:' && !/claude\.a
   window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
 }
 
+// ---- Sincronização na nuvem ----
+const KEY_SENHA = 'checklist-rotina-senha';
+let senhaSync = null, timerSync = null, sincronizando = false, pendente = false;
+try { senhaSync = localStorage.getItem(KEY_SENHA); } catch(e){}
+function horaAgora(){ return new Date().toLocaleTimeString('pt-BR',{hour:'2-digit', minute:'2-digit'}); }
+function mostrarSync(){
+  $('syncOff').style.display = senhaSync ? 'none' : 'block';
+  $('syncOn').style.display = senhaSync ? 'block' : 'none';
+}
+function agendarSync(){
+  if(!senhaSync) return;
+  clearTimeout(timerSync);
+  timerSync = setTimeout(sincronizar, 2500);
+}
+function digitando(){ const a = document.activeElement; return a && (a.matches('input[type=text]') || a.tagName === 'TEXTAREA'); }
+async function sincronizar(){
+  if(!senhaSync || !navigator.onLine) return;
+  if(sincronizando){ pendente = true; return; }
+  sincronizando = true; clearTimeout(timerSync);
+  try {
+    const r = await fetch('/api/sync', { method:'POST', headers:{'content-type':'application/json', 'authorization':'Bearer ' + senhaSync}, body: JSON.stringify(estado) });
+    if(r.status === 401){
+      senhaSync = null; try { localStorage.removeItem(KEY_SENHA); } catch(e){}
+      mostrarSync(); $('syncAviso').textContent = 'Senha incorreta. Digite de novo.';
+      return false;
+    }
+    if(!r.ok) throw new Error('http ' + r.status);
+    const junto = await r.json();
+    if(!junto || typeof junto.dias !== 'object') throw new Error('formato');
+    const mudou = JSON.stringify(junto) !== JSON.stringify(estado);
+    estado = junto; salvar(true);
+    if(mudou){ if(digitando()){ renderTopo(); renderSemana(); } else renderTudo(); }
+    $('syncStatus').textContent = 'Sincronizado às ' + horaAgora() + '.';
+    $('syncAviso').textContent = '';
+    return true;
+  } catch(e){
+    $('syncStatus').textContent = 'Sem conexão com a nuvem agora. Os dados continuam salvos neste aparelho e sobem depois.';
+    return false;
+  } finally {
+    sincronizando = false;
+    if(pendente){ pendente = false; agendarSync(); }
+  }
+}
+$('syncEntrar').addEventListener('click', async ()=>{
+  const v = $('syncSenha').value.trim();
+  if(!v){ $('syncAviso').textContent = 'Digite a senha.'; return; }
+  senhaSync = v;
+  $('syncAviso').textContent = 'Conectando...';
+  const ok = await sincronizar();
+  if(ok){ try { localStorage.setItem(KEY_SENHA, v); } catch(e){} $('syncSenha').value = ''; mostrarSync(); }
+  else if(senhaSync){ senhaSync = null; $('syncAviso').textContent = 'Não consegui conectar. Confira a internet e tente de novo.'; }
+});
+$('syncAgora').addEventListener('click', ()=> sincronizar());
+$('syncSair').addEventListener('click', ()=>{
+  senhaSync = null; try { localStorage.removeItem(KEY_SENHA); } catch(e){}
+  mostrarSync(); $('syncAviso').textContent = 'Este aparelho saiu da sincronização. Os dados continuam salvos aqui.';
+});
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible') sincronizar();
+  else if(timerSync){ clearTimeout(timerSync); sincronizar(); }
+});
+window.addEventListener('online', ()=> sincronizar());
+mostrarSync();
+
 renderTudo();
+sincronizar();
 window.__app = { exportar, pontosDia, status, faixa, get estado(){ return estado; }, set estado(v){ estado = v; }, setHoje(k){ hoje = k; vista = k; renderTudo(); }, renderTudo };
 }
 </script>

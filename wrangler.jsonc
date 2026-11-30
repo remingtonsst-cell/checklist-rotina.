@@ -1,0 +1,9 @@
+{
+  "name": "checklist-rotina",
+  "main": "worker.js",
+  "compatibility_date": "2025-11-01",
+  "assets": { "directory": "." },
+  "kv_namespaces": [
+    { "binding": "DADOS", "id": "569e26f59623425b98b73a4229f6fd46" }
+  ]
+}
