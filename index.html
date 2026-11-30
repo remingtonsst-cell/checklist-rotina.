@@ -198,7 +198,8 @@ textarea.campo{height:110px;font-family:ui-monospace,monospace;font-size:13px;ma
     <h2>Sincronizar na nuvem</h2>
     <div id="syncOff">
       <p>Com a senha, os pontos ficam guardados na nuvem e aparecem iguais no celular e no computador.</p>
-      <div class="linhaMeta"><input class="campo" type="password" id="syncSenha" placeholder="Senha" autocomplete="current-password" aria-label="Senha da sincronização"><button class="btn" id="syncEntrar">Entrar</button></div>
+      <div class="linhaMeta"><input class="campo" type="password" id="syncSenha" placeholder="Senha" autocomplete="current-password" aria-label="Senha da sincronização"><button class="btn sec" id="syncVer" type="button" aria-pressed="false" style="width:auto;margin:0;padding:0 14px">Mostrar</button></div>
+      <button class="btn" id="syncEntrar">Entrar</button>
     </div>
     <div id="syncOn" style="display:none">
       <p id="syncStatus">Sincronizado.</p>
@@ -591,8 +592,14 @@ $('syncEntrar').addEventListener('click', async ()=>{
   senhaSync = v;
   $('syncAviso').textContent = 'Conectando...';
   const ok = await sincronizar();
-  if(ok){ try { localStorage.setItem(KEY_SENHA, v); } catch(e){} $('syncSenha').value = ''; mostrarSync(); }
+  if(ok){ try { localStorage.setItem(KEY_SENHA, v); } catch(e){} $('syncSenha').value = ''; $('syncSenha').type = 'password'; $('syncVer').textContent = 'Mostrar'; mostrarSync(); }
   else if(senhaSync){ senhaSync = null; $('syncAviso').textContent = 'Não consegui conectar. Confira a internet e tente de novo.'; }
+});
+$('syncVer').addEventListener('click', ()=>{
+  const c = $('syncSenha'), ver = c.type === 'password';
+  c.type = ver ? 'text' : 'password';
+  $('syncVer').textContent = ver ? 'Ocultar' : 'Mostrar';
+  $('syncVer').setAttribute('aria-pressed', String(ver));
 });
 $('syncAgora').addEventListener('click', ()=> sincronizar());
 $('syncSair').addEventListener('click', ()=>{
