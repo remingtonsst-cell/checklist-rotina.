@@ -545,7 +545,7 @@ if('serviceWorker' in navigator && location.protocol === 'https:' && !/claude\.a
 
 // ---- Sincronização na nuvem ----
 const KEY_SENHA = 'checklist-rotina-senha';
-let senhaSync = null, timerSync = null, sincronizando = false, pendente = false;
+let ultimoErro = '', senhaSync = null, timerSync = null, sincronizando = false, pendente = false;
 try { senhaSync = localStorage.getItem(KEY_SENHA); } catch(e){}
 function horaAgora(){ return new Date().toLocaleTimeString('pt-BR',{hour:'2-digit', minute:'2-digit'}); }
 function mostrarSync(){
@@ -561,7 +561,7 @@ function digitando(){ const a = document.activeElement; return a && (a.matches('
 async function sincronizar(){
   if(!senhaSync || !navigator.onLine) return;
   if(sincronizando){ pendente = true; return; }
-  sincronizando = true; clearTimeout(timerSync);
+  sincronizando = true; clearTimeout(timerSync); ultimoErro = '';
   try {
     const r = await fetch('/api/sync', { method:'POST', headers:{'content-type':'application/json', 'authorization':'Bearer ' + senhaSync}, body: JSON.stringify(estado) });
     if(r.status === 401){
@@ -569,7 +569,14 @@ async function sincronizar(){
       mostrarSync(); $('syncAviso').textContent = 'Senha incorreta. Digite de novo.';
       return false;
     }
-    if(!r.ok) throw new Error('http ' + r.status);
+    if(!r.ok){
+      let motivo = '';
+      try { motivo = (await r.json()).erro || ''; } catch(e){}
+      ultimoErro = motivo === 'configuracao' ? 'A senha ainda não foi cadastrada na Cloudflare (secret SENHA no Worker checklist-rotina).'
+        : r.status === 404 ? 'A parte de sincronização ainda não está publicada na Cloudflare.'
+        : 'A nuvem respondeu com erro ' + r.status + '.';
+      throw new Error('http ' + r.status);
+    }
     const junto = await r.json();
     if(!junto || typeof junto.dias !== 'object') throw new Error('formato');
     const mudou = JSON.stringify(junto) !== JSON.stringify(estado);
@@ -593,7 +600,7 @@ $('syncEntrar').addEventListener('click', async ()=>{
   $('syncAviso').textContent = 'Conectando...';
   const ok = await sincronizar();
   if(ok){ try { localStorage.setItem(KEY_SENHA, v); } catch(e){} $('syncSenha').value = ''; $('syncSenha').type = 'password'; $('syncVer').textContent = 'Mostrar'; mostrarSync(); }
-  else if(senhaSync){ senhaSync = null; $('syncAviso').textContent = 'Não consegui conectar. Confira a internet e tente de novo.'; }
+  else if(senhaSync){ senhaSync = null; $('syncAviso').textContent = ultimoErro || 'Não consegui conectar. Confira a internet e tente de novo.'; }
 });
 $('syncVer').addEventListener('click', ()=>{
   const c = $('syncSenha'), ver = c.type === 'password';
