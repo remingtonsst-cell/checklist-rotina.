@@ -1,0 +1,13 @@
+{
+  "name": "Checklist do dia",
+  "short_name": "Checklist",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#07162d",
+  "theme_color": "#0a3f86",
+  "lang": "pt-BR",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" }
+  ]
+}

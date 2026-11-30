@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checklist do dia</title>
+<meta name="theme-color" content="#0a3f86">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: calm, encouraging, readable at 4 da manhã
+   IDEA o dia como um rio: do azul claro do amanhecer ao azul noite, das 04h às 21h
+   PICTURE faixa do dia no topo, um trecho por tarefa, que se enche conforme você marca
+   COLOUR branco, azul rio #0a3f86 em faixa cheia, céu #3a8dde, gelo #e6f1ff, coral #e8604c só para desvios
+   TYPE Figtree 800 para números e títulos, Figtree 400/600 para o texto
+   LAYOUT uma coluna: faixa azul com data, placar e faixa do dia; depois os blocos como listas de horários pendurados */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#07162d);
+--ink:light-dark(#0c1b33,#e8f1ff);
+--muted:light-dark(#516380,#9bb2d3);
+--line:light-dark(#dbe6f5,#1c3358);
+--panel:light-dark(#f2f7ff,#0d2244);
+--band:light-dark(#0a3f86,#0b2a57);
+--band2:light-dark(#0c4a9c,#0e3266);
+--sky:light-dark(#2f7fd6,#6fb2ff);
+--ice:light-dark(#e6f1ff,#132c52);
+--ok:light-dark(#0f8a6a,#4fd1a8);
+--warn:light-dark(#d4503b,#ff8f7c);
+--late:light-dark(#c46f00,#f0a447);
+--c1:#8ccaff;--c2:#4ea6ff;--c3:#2c7ff0;--c4:#7f9cff}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:680px;margin-inline:auto;padding-inline:max(16px,env(safe-area-inset-left,0px))}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+
+/* Faixa azul do topo */
+.topo{background:linear-gradient(180deg,var(--band),var(--band2));color:#fff;padding-top:max(14px,env(safe-area-inset-top,0px));padding-bottom:18px}
+.nav{display:flex;align-items:center;gap:10px}
+.seta{flex:none;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font-size:18px;line-height:1}
+.seta:disabled{opacity:.3}
+.dt{flex:1;text-align:center}
+.dt small{display:block;font-size:13px;opacity:.8;font-weight:500}
+.dt b{display:block;font-size:20px;font-weight:800;letter-spacing:-.01em;text-transform:capitalize}
+.placar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.placar div{background:rgba(255,255,255,.09);border-radius:14px;padding:10px 8px;text-align:center}
+.placar .n{font-size:clamp(24px,7vw,32px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.placar .l{font-size:13px;opacity:.85;line-height:1.25}
+.meta{height:8px;border-radius:5px;background:rgba(255,255,255,.18);margin-top:12px;overflow:hidden}
+.meta div{height:100%;width:0;background:linear-gradient(90deg,var(--c1),#fff);border-radius:5px;transition:width .4s}
+.metaTxt{font-size:13px;opacity:.85;margin-top:6px;display:flex;justify-content:space-between;gap:8px}
+
+/* Faixa do dia (o rio) */
+.rio{margin-top:16px}
+.trilho{position:relative;height:34px;border-radius:10px;background:rgba(255,255,255,.1);overflow:hidden}
+.seg{position:absolute;top:5px;bottom:5px;border-radius:4px;background:rgba(255,255,255,.22)}
+.seg.on{top:3px;bottom:3px}
+.seg.fora{background:var(--warn)!important}
+.agora{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 0 2px rgba(10,63,134,.5)}
+.horas{position:relative;height:18px;font-size:13px;opacity:.8;font-variant-numeric:tabular-nums}
+.horas span{position:absolute;transform:translateX(-50%);top:2px}
+.legenda{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;opacity:.9;margin-top:6px}
+.legenda i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+.salvo{font-size:13px;color:var(--muted);text-align:center;min-height:20px;margin:10px 0 4px}
+
+/* Blocos */
+.bloco{margin:10px 0 22px}
+.bhead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px 16px 0 0;color:#06204a}
+.bhead h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.01em;flex:1}
+.bhead .cont{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.bhead .mk{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:rgba(255,255,255,.6)}
+.bhead .mk.ok{background:#fff;color:var(--ok)}
+.bhead .mk.no{background:#fff;color:var(--warn)}
+.lista{border:1px solid var(--line);border-top:0;border-radius:0 0 16px 16px;background:var(--bg)}
+.item{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 12px;padding:12px 14px;border-top:1px solid var(--line);align-items:start;transition:background .15s}
+.item:first-child{border-top:0}
+.item.st-f{background:color-mix(in srgb,var(--sky) 6%,transparent)}
+.item.st-a{background:color-mix(in srgb,var(--late) 8%,transparent)}
+.item.st-n{background:color-mix(in srgb,var(--warn) 7%,transparent)}
+.hr{font-weight:800;font-size:17px;color:var(--sky);font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap;padding-top:2px;grid-row:span 3}
+.hr small{display:block;font-weight:500;font-size:13px;color:var(--muted)}
+.txt{font-size:16px;line-height:1.35;padding-top:3px}
+.item.st-f .txt,.item.st-a .txt{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
+.seg3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg)}
+.seg3 button{border:0;border-left:1.5px solid var(--line);background:transparent;color:var(--muted);font-size:14px;font-weight:700;min-height:42px;padding:6px 2px;white-space:nowrap;transition:background .15s,color .15s}
+.seg3 button:first-child{border-left:0}
+.seg3 button[data-v=f].sel{background:var(--sky);color:#fff}
+.seg3 button[data-v=a].sel{background:var(--late);color:#fff}
+.seg3 button[data-v=n].sel{background:var(--warn);color:#fff}
+.extra{grid-column:2;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;min-height:0}
+.extra:empty{display:none}
+.pts{font-size:13px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.anotar{border:0;background:none;color:var(--sky);font-size:13px;font-weight:600;padding:4px 2px}
+.anotar.motivo{color:var(--late)}
+.obsItem{grid-column:2;width:100%;font:inherit;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.dec{font-size:14px;color:var(--muted);padding:10px 14px;border:1px solid var(--line);border-top:1px dashed var(--line);background:var(--panel);border-radius:0 0 16px 16px}
+
+/* Painéis de baixo */
+.painel{background:var(--panel);border-radius:16px;padding:16px;margin:0 0 16px}
+.painel h2{margin:0 0 10px;font-size:18px;font-weight:800;letter-spacing:-.01em}
+.painel p{margin:8px 0 0;font-size:14px;color:var(--muted)}
+.campo{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.btn{display:block;width:100%;margin-top:10px;padding:13px 14px;border-radius:12px;border:0;background:var(--band);color:#fff;font-weight:700}
+.btn.sec{background:transparent;color:var(--sky);border:1.5px solid var(--sky)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th{font-weight:700;color:var(--muted);font-size:13px}
+th:first-child,td:first-child{text-align:left}
+td.pt{font-weight:800;color:var(--sky);font-variant-numeric:tabular-nums}
+.ok{color:var(--ok);font-weight:800}.no{color:var(--warn);font-weight:800}.pend{color:var(--muted)}
+details{margin-top:12px;font-size:14px}
+summary{color:var(--sky);font-weight:700;cursor:pointer;padding:4px 0}
+details ul{margin:8px 0 0;padding-left:18px;color:var(--ink)}
+details li{margin:3px 0}
+.linhaMeta{display:flex;gap:8px;margin-top:10px}
+.linhaMeta input{flex:1}
+.linhaMeta .btn{width:auto;margin:0;padding:0 18px}
+textarea.campo{height:110px;font-family:ui-monospace,monospace;font-size:13px;margin-top:10px}
+.rodape{font-size:13px;color:var(--muted);text-align:center;padding:4px 0 28px}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="wrap">
+    <div class="nav" id="nav">
+      <button class="seta" id="ant" aria-label="Dia anterior">◀</button>
+      <div class="dt"><small id="rotuloDia">Hoje</small><b id="dataTxt"></b></div>
+      <button class="seta" id="prox" aria-label="Próximo dia">▶</button>
+    </div>
+    <div class="placar">
+      <div><div class="n" id="ptsDia">0</div><div class="l" id="ptsDiaRot">pontos hoje</div></div>
+      <div><div class="n" id="ptsSemana">0</div><div class="l">pontos na semana</div></div>
+      <div><div class="n" id="seq">0</div><div class="l">manhãs seguidas</div></div>
+    </div>
+    <div class="meta"><div id="barraMeta"></div></div>
+    <div class="metaTxt"><span id="metaTxt">Meta da semana: 1000</span><span id="metaPct">0%</span></div>
+    <div class="rio" aria-label="Seu dia das 04h às 21h">
+      <div class="trilho" id="trilho"></div>
+      <div class="horas" id="horas"></div>
+      <div class="legenda">
+        <span><i style="background:var(--c1)"></i>Antes</span>
+        <span><i style="background:var(--c2)"></i>Manhã</span>
+        <span><i style="background:var(--c3)"></i>Tarde</span>
+        <span><i style="background:var(--c4)"></i>Depois</span>
+        <span><i style="background:var(--late)"></i>Atrasado</span>
+        <span><i style="background:var(--warn)"></i>Não fiz</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="salvo" id="salvo"></div>
+  <div id="corpo">
+    <div id="blocos"></div>
+    <section class="painel">
+      <h2>Observação do dia</h2>
+      <input type="text" class="campo" id="obs" placeholder="Ex.: reunião estendeu até 19h">
+    </section>
+  </div>
+
+  <section class="painel">
+    <h2 id="tituloSemana">Semana</h2>
+    <div class="scroll"><div id="semana"></div></div>
+    <details>
+      <summary>Como funciona a pontuação</summary>
+      <ul>
+        <li>Feito no horário: <b>10 pontos</b>.</li>
+        <li>Feito com atraso: <b>5 pontos</b>.</li>
+        <li>Não fiz: <b>0 ponto</b>. Use "Anotar o motivo" para justificar.</li>
+        <li>Bloco completo (tudo feito, mesmo com atraso): <b>+20 pontos</b>.</li>
+        <li>Cada dia com "Antes do trabalho" completo soma <b>+5 por manhã seguida</b>, até +25.</li>
+      </ul>
+      <div class="linhaMeta"><input class="campo" type="number" id="metaIn" min="100" step="50" inputmode="numeric" aria-label="Meta semanal de pontos"><button class="btn" id="metaBtn">Salvar meta</button></div>
+    </details>
+  </section>
+
+  <section class="painel">
+    <h2>Exportar para a planilha</h2>
+    <p>Copia o histórico em formato de tabela. Abra a planilha "Checklist do dia - histórico", toque na célula A1 e cole.</p>
+    <button class="btn" id="copiar">Copiar histórico</button>
+    <textarea class="campo" id="saida" readonly style="display:none"></textarea>
+    <p id="avisos"></p>
+  </section>
+
+  <section class="painel">
+    <h2>Backup</h2>
+    <p>Os dados ficam só neste aparelho. O backup copia tudo em texto, para guardar ou levar para outro lugar.</p>
+    <button class="btn sec" id="backupBtn">Copiar backup</button>
+    <button class="btn sec" id="restaurarAbrir">Restaurar backup</button>
+    <div id="restaurarBox" style="display:none">
+      <textarea class="campo" id="restaurarTxt" placeholder="Cole aqui o texto do backup"></textarea>
+      <button class="btn" id="restaurarBtn">Restaurar agora</button>
+    </div>
+    <p id="avisosBackup"></p>
+  </section>
+  <div class="rodape">Arraste para o lado para trocar de dia.</div>
+</main>
+
+<script>
+{
+const BLOCOS = [
+  { id:'b1', nome:'Antes do trabalho', curto:'Antes', cor:'var(--c1)', decisao:'', itens:[
+    ['04h00','Levantar e beber água'],
+    ['04h00–04h15','Banho'],
+    ['04h15','Vestir roupa de academia'],
+    ['04h20','Remédios, pré-treino (cafeína) e creatina'],
+    ['04h25','Desjejum'],
+    ['04h35–04h50','Leitura (15 min)'],
+    ['04h50–04h55','Pegar fone, garrafinha e smartwatch'],
+    ['04h55','Sair para a academia'],
+    ['06h20','Sair da academia'],
+    ['06h30–06h50','Café da manhã'],
+    ['06h50–07h05','Banho e troca de roupa'],
+    ['07h05','Conferir mochila, marmita e documentos'],
+    ['07h15','Sair para o trabalho'] ]},
+  { id:'b2', nome:'Manhã de trabalho', curto:'Manhã', cor:'var(--c2)', decisao:'Decisão do bloco: qual prioridade começa primeiro.', itens:[
+    ['08h15–08h30','Verificar as prioridades do dia'],
+    ['08h30–09h00','Reunião Bom Dia com a operação: apresentar no início e acompanhar operação e manutenção'],
+    ['09h00–13h00','Rotina da manhã'],
+    ['13h00–14h00','Almoço'] ]},
+  { id:'b3', nome:'Tarde de trabalho', curto:'Tarde', cor:'var(--c3)', decisao:'Decisão do bloco: qual atividade ganha a hora de foco.', itens:[
+    ['14h00–17h00','Rotina da tarde'],
+    ['17h00–18h00','Hora de foco em uma atividade'],
+    ['18h00','Sair do trabalho'] ]},
+  { id:'b4', nome:'Depois do trabalho', curto:'Depois', cor:'var(--c4)', decisao:'', itens:[
+    ['19h00','Chegar em casa'],
+    ['19h00–19h20','Subir, tomar banho e vestir roupa leve'],
+    ['19h20–20h10','Preparar a janta e jantar'],
+    ['20h10–20h40','Estudar as aulas da pós (mínimo 30 min)'],
+    ['20h50','Desligar tudo'],
+    ['21h00','Dormir'] ]}
+];
+const KEY = 'checklist-rotina-v1';
+const NOMES = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const INICIO = '2026-11-30';
+const PTS_NO_HORARIO = 10, PTS_FORA = 5, PTS_BLOCO = 20, PTS_SEQ = 5, SEQ_MAX = 25;
+const META_PADRAO = 1000;
+const DIA_INI = 4*60, DIA_FIM = 21*60 + 30;
+
+const $ = id => document.getElementById(id);
+function chaveDe(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function parseK(k){ return new Date(k+'T12:00:00'); }
+function addDias(d,n){ const x=new Date(d); x.setDate(x.getDate()+n); return x; }
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function ehUtil(k){ const w = parseK(k).getDay(); return w>=1 && w<=5; }
+function deslocar(k, n){
+  let d = parseK(k), passos = 0;
+  do { d = addDias(d, n); passos++; } while(!ehUtil(chaveDe(d)) && passos < 10);
+  return chaveDe(d);
+}
+function primeiroUtilDesde(k){ while(!ehUtil(k)) k = deslocar(k, 1); return k; }
+function faixa(h){
+  const m = [...h.matchAll(/(\d{2})h(\d{2})/g)].map(x=> (+x[1])*60 + (+x[2]));
+  return [m[0], m[1] != null ? m[1] : m[0]];
+}
+function hm(min){ return String(Math.floor(min/60)).padStart(2,'0')+'h'+String(min%60).padStart(2,'0'); }
+
+let hoje = chaveDe(new Date());
+let vista = primeiroUtilDesde(hoje > INICIO ? hoje : INICIO);
+let abertas = {};
+
+let memoria = null;
+function carregar(){
+  try { const s = localStorage.getItem(KEY); return s ? JSON.parse(s) : {dias:{}}; }
+  catch(e){ return memoria || {dias:{}}; }
+}
+let estado = carregar();
+if(!estado.dias) estado.dias = {};
+function salvar(){
+  try {
+    localStorage.setItem(KEY, JSON.stringify(estado));
+    $('salvo').textContent = 'Salvo automaticamente às ' + new Date().toLocaleTimeString('pt-BR',{hour:'2-digit', minute:'2-digit'});
+  }
+  catch(e){ memoria = estado; $('salvo').textContent = 'Não consegui salvar neste aparelho. Copie o backup antes de fechar.'; }
+}
+function avisar(t){ $('avisos').textContent = t; }
+function avisarBackup(t){ $('avisosBackup').textContent = t; }
+function diaOf(k){ if(!estado.dias[k]) estado.dias[k] = {c:{}, obs:''}; return estado.dias[k]; }
+
+// Status de cada item: 'f' feito, 'a' feito com atraso, 'n' não fiz (vazio = ainda sem resposta)
+const PTS_STATUS = {f:PTS_NO_HORARIO, a:PTS_FORA, n:0};
+const NOME_STATUS = {f:'Feito', a:'Atrasado', n:'Não fiz'};
+function status(k, kk){
+  const d = estado.dias[k]; if(!d) return null;
+  if(d.s && d.s[kk]) return d.s[kk];
+  return (d.c && d.c[kk]) ? 'f' : null;   // registros antigos (só marcado) contam como feito
+}
+function feitos(k, b){ return b.itens.filter((_,i)=>{ const s = status(k, b.id+'-'+i); return s === 'f' || s === 'a'; }).length; }
+function naoFeitos(k, b){ return b.itens.filter((_,i)=> status(k, b.id+'-'+i) === 'n').length; }
+function marca(k, b){
+  const d = estado.dias[k];
+  if(!d) return k === hoje ? '·' : '—';
+  if(feitos(k, b) === b.itens.length) return '✔';
+  if(naoFeitos(k, b) > 0) return '✖';
+  if(k >= hoje) return k === hoje ? '·' : '—';
+  return '✖';
+}
+function cls(m){ return m==='✔' ? 'ok' : m==='✖' ? 'no' : 'pend'; }
+function ptsItem(dia, chave){ const s = status(dia, chave); return s ? PTS_STATUS[s] : 0; }
+function desviosDoDia(k){
+  const at = [], nf = [];
+  BLOCOS.forEach(b=>b.itens.forEach(([h,t],i)=>{ const s = status(k, b.id+'-'+i); if(s === 'a') at.push(t); if(s === 'n') nf.push(t); }));
+  const out = [];
+  if(at.length) out.push('Atrasado: ' + at.join(', '));
+  if(nf.length) out.push('Não fiz: ' + nf.join(', '));
+  return out.join(' | ');
+}
+
+function manhaCompleta(k){ return marca(k, BLOCOS[0]) === '✔'; }
+function sequenciaAte(k){ let n = 0, x = k; while(x >= INICIO && manhaCompleta(x)){ n++; x = deslocar(x, -1); } return n; }
+function bonusSeq(k){ return manhaCompleta(k) ? Math.min(PTS_SEQ * sequenciaAte(k), SEQ_MAX) : 0; }
+function pontosDia(k){
+  const d = estado.dias[k];
+  if(!d || !ehUtil(k)) return 0;
+  let p = 0;
+  BLOCOS.forEach(b=>{
+    let completo = true;
+    b.itens.forEach(([h],i)=>{ const kk = b.id+'-'+i, st = status(k, kk); p += ptsItem(k, kk); if(st !== 'f' && st !== 'a') completo = false; });
+    if(completo) p += PTS_BLOCO;
+  });
+  return p + bonusSeq(k);
+}
+function diasDaSemanaDe(k){
+  const d = parseK(k); const dow = d.getDay();
+  const seg = addDias(d, dow === 0 ? -6 : 1 - dow);
+  const out = []; for(let i=0;i<5;i++) out.push(chaveDe(addDias(seg, i)));
+  return out;
+}
+function sequenciaAtual(){
+  let k = primeiroUtilDesde(hoje);
+  if(k !== hoje || !manhaCompleta(k)) k = deslocar(k, -1);
+  return k < INICIO ? 0 : sequenciaAte(k);
+}
+function meta(){ return estado.meta || META_PADRAO; }
+
+function renderTopo(){
+  $('dataTxt').textContent = parseK(vista).toLocaleDateString('pt-BR',{weekday:'long', day:'numeric', month:'long'});
+  $('rotuloDia').textContent = vista === hoje ? 'Hoje' : vista < hoje ? 'Dia anterior' : 'Próximo dia';
+  $('ant').disabled = deslocar(vista,-1) < INICIO;
+  const semana = diasDaSemanaDe(vista);
+  const total = semana.reduce((s,k)=> s + pontosDia(k), 0);
+  const pct = Math.min(100, Math.round(total / meta() * 100));
+  $('ptsDia').textContent = pontosDia(vista);
+  $('ptsDiaRot').textContent = vista === hoje ? 'pontos hoje' : 'pontos no dia';
+  $('ptsSemana').textContent = total;
+  $('seq').textContent = sequenciaAtual();
+  $('barraMeta').style.width = pct + '%';
+  $('metaTxt').textContent = 'Meta da semana: ' + meta();
+  $('metaPct').textContent = pct + '%';
+  $('metaIn').value = meta();
+  renderRio();
+}
+
+function pos(min){ return ((min - DIA_INI) / (DIA_FIM - DIA_INI) * 100).toFixed(2) + '%'; }
+function renderRio(){
+  let html = '';
+  BLOCOS.forEach(b=>b.itens.forEach(([h],i)=>{
+    const kk = b.id+'-'+i, [ini, fim] = faixa(h);
+    const larg = Math.max(fim - ini, 8);
+    const st = status(vista, kk);
+    const cor = st === 'f' ? b.cor : st === 'a' ? 'var(--late)' : st === 'n' ? 'var(--warn)' : '';
+    const estilo = `left:${pos(ini)};width:calc(${((larg)/(DIA_FIM-DIA_INI)*100).toFixed(2)}% - 2px);${cor?'background:'+cor:''}`;
+    html += `<div class="seg${st?' on':''}" style="${estilo}"></div>`;
+  }));
+  if(vista === hoje){
+    const a = new Date(), m = a.getHours()*60 + a.getMinutes();
+    if(m >= DIA_INI && m <= DIA_FIM) html += `<div class="agora" style="left:${pos(m)}" title="Agora"></div>`;
+  }
+  $('trilho').innerHTML = html;
+  $('horas').innerHTML = [4,8,12,16,20].map(h=>`<span style="left:${pos(h*60)}">${h}h</span>`).join('');
+}
+
+function renderDia(){
+  const d = diaOf(vista);
+  let html = '';
+  BLOCOS.forEach(b=>{
+    const m = marca(vista, b), n = feitos(vista, b);
+    html += `<section class="bloco"><div class="bhead" style="background:${b.cor}"><h2>${b.nome}</h2><span class="cont">${n}/${b.itens.length}</span><span class="mk ${cls(m)}">${m === '—' || m === '·' ? '' : m}</span></div><div class="lista">`;
+    b.itens.forEach(([h,t],i)=>{
+      const k = b.id+'-'+i, st = status(vista, k), [ini, fim] = faixa(h);
+      const obs = (d.n||{})[k] || '';
+      const mostraObs = obs || abertas[k];
+      const pedeMotivo = st === 'a' || st === 'n';
+      html += `<div class="item st-${st||'x'}">` +
+        `<div class="hr">${hm(ini)}${fim!==ini?`<small>até ${hm(fim)}</small>`:''}</div>` +
+        `<div class="txt">${esc(t)}</div>` +
+        `<div class="seg3" role="group" aria-label="${esc(t)}">` +
+          ['f','a','n'].map(v=>`<button data-k="${k}" data-v="${v}" class="${st===v?'sel':''}" aria-pressed="${st===v}">${v==='f'?'✓ ':''}${NOME_STATUS[v]}</button>`).join('') +
+        `</div>` +
+        `<div class="extra">${st?`<span class="pts">+${ptsItem(vista,k)} pts</span>`:''}${mostraObs?'':`<button class="anotar${pedeMotivo?' motivo':''}" data-a="${k}">${pedeMotivo?'Anotar o motivo':'Anotar'}</button>`}</div>` +
+        (mostraObs ? `<input type="text" class="obsItem" id="o-${k}" data-n="${k}" value="${esc(obs)}" placeholder="O que deu certo ou não?">` : '') +
+        `</div>`;
+    });
+    html += `</div>`;
+    if(b.decisao) html += `<div class="dec">${b.decisao}</div>`;
+    html += `</section>`;
+  });
+  $('blocos').innerHTML = html;
+  document.querySelectorAll('.bloco').forEach(s=>{ if(s.querySelector('.dec')) s.querySelector('.lista').style.borderRadius = '0'; });
+  $('obs').value = d.obs || '';
+}
+
+function renderSemana(){
+  const base = primeiroUtilDesde(hoje > INICIO ? hoje : INICIO);
+  const dias = diasDaSemanaDe(vista < base ? base : vista);
+  let html = '<table><tr><th>Dia</th>' + BLOCOS.map(b=>`<th>${b.curto}</th>`).join('') + '<th>Pts</th></tr>';
+  dias.forEach(k=>{
+    html += `<tr><td>${NOMES[parseK(k).getDay()]} ${k.slice(8)}/${k.slice(5,7)}</td>`;
+    html += BLOCOS.map(b=>{ const m = marca(k,b); return `<td class="${cls(m)}">${m}</td>`; }).join('');
+    html += `<td class="pt">${pontosDia(k) || ''}</td></tr>`;
+  });
+  html += '</table>';
+  $('semana').innerHTML = html;
+  $('tituloSemana').textContent = 'Semana de ' + dias[0].slice(8)+'/'+dias[0].slice(5,7) + ' a ' + dias[4].slice(8)+'/'+dias[4].slice(5,7);
+}
+
+function obsDoDia(k){
+  const d = estado.dias[k]; if(!d || !d.n) return '';
+  const out = [];
+  BLOCOS.forEach(b=>b.itens.forEach(([h,t],i)=>{ const v = d.n[b.id+'-'+i]; if(v && v.trim()) out.push(t+': '+v.trim().replace(/\s+/g,' ')); }));
+  return out.join('; ');
+}
+function exportar(){
+  const chaves = Object.keys(estado.dias).filter(k=> ehUtil(k) && k >= INICIO && k <= hoje).sort();
+  const linhas = [['Data','Antes do trabalho','Manhã de trabalho','Tarde de trabalho','Depois do trabalho','Observação','Desvios de horário','Observações dos itens','Pontos'].join('\t')];
+  chaves.forEach(k=>{
+    linhas.push([k, ...BLOCOS.map(b=>marca(k,b)), (estado.dias[k].obs||'').replace(/\s+/g,' '), desviosDoDia(k), obsDoDia(k), pontosDia(k)].join('\t'));
+  });
+  return linhas.join('\n');
+}
+async function copiarTexto(t, okMsg, aviso){
+  try { await navigator.clipboard.writeText(t); aviso(okMsg); }
+  catch(e){
+    const s = $('saida');
+    s.style.display = 'block'; s.value = t; s.focus(); s.select();
+    aviso('Não consegui copiar automaticamente. O texto apareceu na caixa da seção "Exportar": selecione tudo e copie.');
+  }
+}
+
+function renderTudo(){ renderTopo(); renderDia(); renderSemana(); }
+function mudarDia(n){
+  const nk = deslocar(vista, n);
+  if(nk < INICIO) return;
+  vista = nk; abertas = {};
+  renderTudo();
+}
+
+$('ant').addEventListener('click', ()=> mudarDia(-1));
+$('prox').addEventListener('click', ()=> mudarDia(1));
+
+const corpo = $('corpo');
+let x0 = null, y0 = null;
+corpo.addEventListener('touchstart', e=>{ x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, {passive:true});
+corpo.addEventListener('touchend', e=>{
+  if(x0 === null) return;
+  const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+  x0 = null;
+  if(Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) mudarDia(dx < 0 ? 1 : -1);
+}, {passive:true});
+
+$('blocos').addEventListener('click', e=>{
+  const sb = e.target.closest('.seg3 button');
+  if(sb){
+    const dd = diaOf(vista), kk = sb.dataset.k, v = sb.dataset.v;
+    dd.s = dd.s || {};
+    if(dd.c) delete dd.c[kk];
+    if(dd.t) delete dd.t[kk];
+    if(status(vista, kk) === v) delete dd.s[kk]; else dd.s[kk] = v;
+    salvar(); renderTudo();
+    return;
+  }
+  const b = e.target.closest('.anotar');
+  if(!b) return;
+  abertas[b.dataset.a] = true; renderDia();
+  const inp = $('o-'+b.dataset.a); if(inp) inp.focus();
+});
+$('blocos').addEventListener('input', e=>{
+  if(!e.target.matches('.obsItem')) return;
+  const dd = diaOf(vista); dd.n = dd.n || {};
+  dd.n[e.target.dataset.n] = e.target.value; salvar();
+});
+$('obs').addEventListener('input', e=>{ diaOf(vista).obs = e.target.value; salvar(); });
+$('copiar').addEventListener('click', ()=> copiarTexto(exportar(), 'Histórico copiado. Agora é só colar na planilha.', avisar));
+$('metaBtn').addEventListener('click', ()=>{
+  const v = parseInt($('metaIn').value, 10);
+  if(v >= 100){ estado.meta = v; salvar(); renderTudo(); }
+});
+$('backupBtn').addEventListener('click', ()=> copiarTexto(JSON.stringify(estado), 'Backup copiado. Guarde o texto numa nota ou cole em "Restaurar backup" no app.', avisarBackup));
+$('restaurarAbrir').addEventListener('click', ()=>{ const b = $('restaurarBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; });
+$('restaurarBtn').addEventListener('click', ()=>{
+  try {
+    const novo = JSON.parse($('restaurarTxt').value);
+    if(!novo || typeof novo.dias !== 'object') throw new Error('formato');
+    estado = novo; salvar();
+    $('restaurarTxt').value = ''; $('restaurarBox').style.display = 'none';
+    avisarBackup('Backup restaurado.');
+    renderTudo();
+  } catch(e){ avisarBackup('Esse texto não é um backup válido. Confira se copiou tudo.'); }
+});
+
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState !== 'visible') return;
+  const agora = chaveDe(new Date());
+  if(agora !== hoje){
+    const estavaEmHoje = vista === primeiroUtilDesde(hoje > INICIO ? hoje : INICIO);
+    hoje = agora;
+    if(estavaEmHoje) vista = primeiroUtilDesde(hoje > INICIO ? hoje : INICIO);
+  }
+  renderTudo();
+});
+setInterval(()=>{ if(document.visibilityState === 'visible' && vista === hoje) renderRio(); }, 60000);
+
+if('serviceWorker' in navigator && location.protocol === 'https:' && !/claude\.ai|claudeusercontent/.test(location.hostname)){
+  window.addEventListener('load', ()=>{ navigator.serviceWorker.register('sw.js').catch(()=>{}); });
+}
+
+renderTudo();
+window.__app = { exportar, pontosDia, status, faixa, get estado(){ return estado; }, set estado(v){ estado = v; }, setHoje(k){ hoje = k; vista = k; renderTudo(); }, renderTudo };
+}
+</script>
+</body>
+</html>
