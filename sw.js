@@ -1,5 +1,5 @@
 // Rede primeiro: sempre busca a versão mais nova do app; usa a cópia salva só quando estiver sem internet.
-const CACHE = 'checklist-rotina-v8';
+const CACHE = 'checklist-rotina-v9';
 const ARQUIVOS = ['./', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {

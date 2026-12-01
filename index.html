@@ -67,6 +67,10 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .metaEscala span:first-child{transform:none}
 .metaEscala span:last-child{transform:translateX(-100%)}
 td.pt.ok{color:var(--ok)}
+.valor{grid-column:2;display:flex;align-items:center;gap:8px}
+.valor input{width:120px;font:inherit;font-size:18px;font-weight:700;padding:8px 10px;border-radius:10px;border:1.5px solid var(--sky);background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+.valor span{font-size:14px;color:var(--muted);font-weight:600}
+#indicadores td small{color:var(--muted);font-weight:500}
 td.pt small{display:block;font-weight:500;font-size:11px;color:var(--muted)}
 
 /* Faixa do dia (o rio) */
@@ -210,6 +214,11 @@ textarea.campo{height:110px;font-family:ui-monospace,monospace;font-size:13px;ma
   </section>
 
   <section class="painel">
+    <h2>Glicose e peso</h2>
+    <div class="scroll" id="indicadores"></div>
+  </section>
+
+  <section class="painel">
     <h2>Exportar para a planilha</h2>
     <p>Copia o histórico em formato de tabela. Abra a planilha "Checklist do dia - histórico", toque na célula A1 e cole.</p>
     <button class="btn" id="copiar">Copiar histórico</button>
@@ -262,7 +271,9 @@ const BLOCOS = [
     ['06h30–06h50','Café da manhã'],
     ['06h50–07h05','Banho e troca de roupa'],
     ['07h05','Conferir mochila, marmita e documentos'],
-    ['07h15','Sair para o trabalho'] ]},
+    ['07h15','Sair para o trabalho'],
+    ['04h25','Medir a glicose em jejum', {dias:[5], campo:'mg/dL', chave:'glicose', ordem:2}],
+    ['04h25','Medir o peso corporal', {dias:[5], campo:'kg', chave:'peso', ordem:3}] ]},
   { id:'b2', nome:'Manhã de trabalho', curto:'Manhã', cor:'var(--c2)', decisao:'Decisão do bloco: qual prioridade começa primeiro.', itens:[
     ['08h15–08h30','Verificar as prioridades do dia'],
     ['08h30–09h00','Reunião Bom Dia com a operação: apresentar no início e acompanhar operação e manutenção'],
@@ -337,12 +348,19 @@ function status(k, kk){
   if(d.s && d.s[kk]) return d.s[kk];
   return (d.c && d.c[kk]) ? 'f' : null;   // registros antigos (só marcado) contam como feito
 }
-function feitos(k, b){ return b.itens.filter((_,i)=>{ const s = status(k, b.id+'-'+i); return s === 'f' || s === 'a'; }).length; }
-function naoFeitos(k, b){ return b.itens.filter((_,i)=> status(k, b.id+'-'+i) === 'n').length; }
+// Itens de um bloco que valem para o dia k, em ordem de horário. Itens com "dias" só aparecem nesses dias da semana (5 = sexta).
+function itensDe(b, k){
+  const w = parseK(k).getDay();
+  return b.itens.map(([h,t,op],i)=>({h, t, op: op || {}, i, kk: b.id+'-'+i, ini: faixa(h)[0]}))
+    .filter(x=> !x.op.dias || x.op.dias.includes(w))
+    .sort((a,c)=> a.ini - c.ini || (a.op.ordem ?? a.i) - (c.op.ordem ?? c.i));
+}
+function feitos(k, b){ return itensDe(b, k).filter(x=>{ const s = status(k, x.kk); return s === 'f' || s === 'a'; }).length; }
+function naoFeitos(k, b){ return itensDe(b, k).filter(x=> status(k, x.kk) === 'n').length; }
 function marca(k, b){
   const d = estado.dias[k];
   if(!d) return k === hoje ? '·' : '—';
-  if(feitos(k, b) === b.itens.length) return '✔';
+  if(feitos(k, b) === itensDe(b, k).length) return '✔';
   if(naoFeitos(k, b) > 0) return '✖';
   if(k >= hoje) return k === hoje ? '·' : '—';
   return '✖';
@@ -351,7 +369,7 @@ function cls(m){ return m==='✔' ? 'ok' : m==='✖' ? 'no' : 'pend'; }
 function ptsItem(dia, chave){ const s = status(dia, chave); return s ? PTS_STATUS[s] : 0; }
 function desviosDoDia(k){
   const at = [], nf = [];
-  BLOCOS.forEach(b=>b.itens.forEach(([h,t],i)=>{ const s = status(k, b.id+'-'+i); if(s === 'a') at.push(t); if(s === 'n') nf.push(t); }));
+  BLOCOS.forEach(b=>itensDe(b, k).forEach(({t,kk})=>{ const s = status(k, kk); if(s === 'a') at.push(t); if(s === 'n') nf.push(t); }));
   const out = [];
   if(at.length) out.push('Atrasado: ' + at.join(', '));
   if(nf.length) out.push('Não fiz: ' + nf.join(', '));
@@ -367,7 +385,7 @@ function pontosDia(k){
   let p = 0;
   BLOCOS.forEach(b=>{
     let completo = true;
-    b.itens.forEach(([h],i)=>{ const kk = b.id+'-'+i, st = status(k, kk); p += ptsItem(k, kk); if(st !== 'f' && st !== 'a') completo = false; });
+    itensDe(b, k).forEach(({kk})=>{ const st = status(k, kk); p += ptsItem(k, kk); if(st !== 'f' && st !== 'a') completo = false; });
     if(completo) p += PTS_BLOCO;
   });
   return p + bonusSeq(k);
@@ -385,7 +403,7 @@ function sequenciaAtual(){
 }
 // Máximo possível no dia: todos os itens no horário, todos os blocos completos e o bônus de manhãs seguidas possível até esse dia.
 function maxDia(k){
-  const itens = BLOCOS.reduce((s,b)=> s + b.itens.length, 0);
+  const itens = BLOCOS.reduce((s,b)=> s + itensDe(b, k).length, 0);
   let n = 1, x = k;
   while(n < SEQ_MAX / PTS_SEQ && deslocar(x, -1) >= INICIO){ n++; x = deslocar(x, -1); }
   return itens * PTS_NO_HORARIO + BLOCOS.length * PTS_BLOCO + Math.min(PTS_SEQ * n, SEQ_MAX);
@@ -431,8 +449,8 @@ function renderTopo(){
 function pos(min){ return ((min - DIA_INI) / (DIA_FIM - DIA_INI) * 100).toFixed(2) + '%'; }
 function renderRio(){
   let html = '';
-  BLOCOS.forEach(b=>b.itens.forEach(([h],i)=>{
-    const kk = b.id+'-'+i, [ini, fim] = faixa(h);
+  BLOCOS.forEach(b=>itensDe(b, vista).forEach(({h,kk})=>{
+    const [ini, fim] = faixa(h);
     const larg = Math.max(fim - ini, 8);
     const st = status(vista, kk);
     const cor = st === 'f' ? b.cor : st === 'a' ? 'var(--late)' : st === 'n' ? 'var(--warn)' : '';
@@ -452,9 +470,9 @@ function renderDia(){
   let html = '';
   BLOCOS.forEach(b=>{
     const m = marca(vista, b), n = feitos(vista, b);
-    html += `<section class="bloco"><div class="bhead" style="background:${b.cor}"><h2>${b.nome}</h2><span class="cont">${n}/${b.itens.length}</span><span class="mk ${cls(m)}">${m === '—' || m === '·' ? '' : m}</span></div><div class="lista">`;
-    b.itens.forEach(([h,t],i)=>{
-      const k = b.id+'-'+i, st = status(vista, k), [ini, fim] = faixa(h);
+    html += `<section class="bloco"><div class="bhead" style="background:${b.cor}"><h2>${b.nome}</h2><span class="cont">${n}/${itensDe(b, vista).length}</span><span class="mk ${cls(m)}">${m === '—' || m === '·' ? '' : m}</span></div><div class="lista">`;
+    itensDe(b, vista).forEach(({h,t,op,kk:k})=>{
+      const st = status(vista, k), [ini, fim] = faixa(h);
       const obs = (d.n||{})[k] || '';
       const mostraObs = obs || abertas[k];
       const pedeMotivo = st === 'a' || st === 'n';
@@ -465,6 +483,7 @@ function renderDia(){
           ['f','a','n'].map(v=>`<button data-k="${k}" data-v="${v}" class="${st===v?'sel':''}" aria-pressed="${st===v}">${v==='f'?'✓ ':''}${NOME_STATUS[v]}</button>`).join('') +
         `</div>` +
         `<div class="extra">${st?`<span class="pts">+${ptsItem(vista,k)} pts</span>`:''}${mostraObs?'':`<button class="anotar${pedeMotivo?' motivo':''}" data-a="${k}">${pedeMotivo?'Anotar o motivo':'Anotar'}</button>`}</div>` +
+        (op.campo ? `<div class="valor"><input type="text" inputmode="decimal" class="valIn" data-val="${op.chave}" data-k="${k}" value="${esc((d.v||{})[op.chave]||'')}" placeholder="Valor" aria-label="${esc(t)} em ${op.campo}"><span>${op.campo}</span></div>` : '') +
         (mostraObs ? `<input type="text" class="obsItem" id="o-${k}" data-n="${k}" value="${esc(obs)}" placeholder="O que deu certo ou não?">` : '') +
         `</div>`;
     });
@@ -495,14 +514,29 @@ function renderSemana(){
 function obsDoDia(k){
   const d = estado.dias[k]; if(!d || !d.n) return '';
   const out = [];
-  BLOCOS.forEach(b=>b.itens.forEach(([h,t],i)=>{ const v = d.n[b.id+'-'+i]; if(v && v.trim()) out.push(t+': '+v.trim().replace(/\s+/g,' ')); }));
+  BLOCOS.forEach(b=>itensDe(b, k).forEach(({t,kk})=>{ const v = d.n[kk]; if(v && v.trim()) out.push(t+': '+v.trim().replace(/\s+/g,' ')); }));
   return out.join('; ');
+}
+function valorDe(k, chave){ const v = ((estado.dias[k]||{}).v||{})[chave]; return v ? String(v).trim().replace('.', ',') : ''; }
+function numero(v){ const n = parseFloat(String(v||'').replace(',', '.')); return isNaN(n) ? null : n; }
+function renderIndicadores(){
+  const ks = Object.keys(estado.dias).filter(k=> estado.dias[k].v && (numero(estado.dias[k].v.glicose) != null || numero(estado.dias[k].v.peso) != null)).sort().reverse().slice(0, 8);
+  if(!ks.length){ $('indicadores').innerHTML = '<p>As medições de glicose e peso aparecem aqui toda sexta, depois de preenchidas.</p>'; return; }
+  let html = '<table><tr><th>Sexta</th><th>Glicose</th><th>Peso</th></tr>';
+  ks.forEach((k,idx)=>{
+    const g = numero(estado.dias[k].v.glicose), pz = numero(estado.dias[k].v.peso);
+    const ant = ks.slice(idx+1).map(x=> numero(estado.dias[x].v.peso)).find(x=> x != null);
+    const dif = (pz != null && ant != null) ? pz - ant : null;
+    const difTxt = dif == null || Math.abs(dif) < 0.05 ? '' : ` <small>(${dif > 0 ? '+' : ''}${dif.toFixed(1).replace('.', ',')})</small>`;
+    html += `<tr><td>${k.slice(8)}/${k.slice(5,7)}</td><td>${g != null ? g.toString().replace('.', ',') + ' mg/dL' : '—'}</td><td>${pz != null ? pz.toFixed(1).replace('.', ',') + ' kg' + difTxt : '—'}</td></tr>`;
+  });
+  $('indicadores').innerHTML = html + '</table>';
 }
 function exportar(){
   const chaves = Object.keys(estado.dias).filter(k=> ehUtil(k) && k >= INICIO && k <= hoje).sort();
-  const linhas = [['Data','Antes do trabalho','Manhã de trabalho','Tarde de trabalho','Depois do trabalho','Observação','Desvios de horário','Observações dos itens','Pontos'].join('\t')];
+  const linhas = [['Data','Antes do trabalho','Manhã de trabalho','Tarde de trabalho','Depois do trabalho','Observação','Desvios de horário','Observações dos itens','Pontos','Glicose (mg/dL)','Peso (kg)'].join('\t')];
   chaves.forEach(k=>{
-    linhas.push([k, ...BLOCOS.map(b=>marca(k,b)), (estado.dias[k].obs||'').replace(/\s+/g,' '), desviosDoDia(k), obsDoDia(k), pontosDia(k)].join('\t'));
+    linhas.push([k, ...BLOCOS.map(b=>marca(k,b)), (estado.dias[k].obs||'').replace(/\s+/g,' '), desviosDoDia(k), obsDoDia(k), pontosDia(k), valorDe(k,'glicose'), valorDe(k,'peso')].join('\t'));
   });
   return linhas.join('\n');
 }
@@ -515,7 +549,7 @@ async function copiarTexto(t, okMsg, aviso){
   }
 }
 
-function renderTudo(){ renderTopo(); renderDia(); renderSemana(); }
+function renderTudo(){ renderTopo(); renderDia(); renderSemana(); renderIndicadores(); }
 function mudarDia(n){
   const nk = deslocar(vista, n);
   if(nk < INICIO) return;
@@ -556,6 +590,17 @@ $('blocos').addEventListener('input', e=>{
   if(!e.target.matches('.obsItem')) return;
   const dd = diaOf(vista); dd.n = dd.n || {};
   dd.n[e.target.dataset.n] = e.target.value; marcar(); salvar();
+});
+$('blocos').addEventListener('input', e=>{
+  if(!e.target.matches('.valIn')) return;
+  const dd = diaOf(vista); dd.v = dd.v || {};
+  dd.v[e.target.dataset.val] = e.target.value.trim(); marcar(); salvar();
+});
+$('blocos').addEventListener('change', e=>{
+  if(!e.target.matches('.valIn')) return;
+  const dd = diaOf(vista), kk = e.target.dataset.k;
+  if(e.target.value.trim() && !status(vista, kk)){ dd.s = dd.s || {}; dd.s[kk] = 'f'; marcar(); salvar(); }
+  renderTudo();
 });
 $('obs').addEventListener('input', e=>{ diaOf(vista).obs = e.target.value; marcar(); salvar(); });
 $('copiar').addEventListener('click', ()=> copiarTexto(exportar(), 'Histórico copiado. Agora é só colar na planilha.', avisar));
