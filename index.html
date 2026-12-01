@@ -273,7 +273,9 @@ const BLOCOS = [
     ['07h05','Conferir mochila, marmita e documentos'],
     ['07h15','Sair para o trabalho'],
     ['04h25','Medir a glicose em jejum', {dias:[5], campo:'mg/dL', chave:'glicose', ordem:2}],
-    ['04h25','Medir o peso corporal', {dias:[5], campo:'kg', chave:'peso', ordem:3}] ]},
+    ['04h25','Medir o peso corporal', {dias:[5], campo:'kg', chave:'peso', ordem:3}],
+    ['05h10–06h00','Musculação', {desde:'2026-12-01'}],
+    ['06h05–06h20','Cardio', {desde:'2026-12-01'}] ]},
   { id:'b2', nome:'Manhã de trabalho', curto:'Manhã', cor:'var(--c2)', decisao:'Decisão do bloco: qual prioridade começa primeiro.', itens:[
     ['08h15–08h30','Verificar as prioridades do dia'],
     ['08h30–09h00','Reunião Bom Dia com a operação: apresentar no início e acompanhar operação e manutenção'],
@@ -348,11 +350,12 @@ function status(k, kk){
   if(d.s && d.s[kk]) return d.s[kk];
   return (d.c && d.c[kk]) ? 'f' : null;   // registros antigos (só marcado) contam como feito
 }
-// Itens de um bloco que valem para o dia k, em ordem de horário. Itens com "dias" só aparecem nesses dias da semana (5 = sexta).
+// Itens de um bloco que valem para o dia k, em ordem de horário. Itens com "dias" só aparecem nesses dias da semana (5 = sexta);
+// itens com "desde" só contam a partir dessa data, para não mudar a pontuação de dias anteriores.
 function itensDe(b, k){
   const w = parseK(k).getDay();
   return b.itens.map(([h,t,op],i)=>({h, t, op: op || {}, i, kk: b.id+'-'+i, ini: faixa(h)[0]}))
-    .filter(x=> !x.op.dias || x.op.dias.includes(w))
+    .filter(x=> (!x.op.dias || x.op.dias.includes(w)) && (!x.op.desde || k >= x.op.desde))
     .sort((a,c)=> a.ini - c.ini || (a.op.ordem ?? a.i) - (c.op.ordem ?? c.i));
 }
 function feitos(k, b){ return itensDe(b, k).filter(x=>{ const s = status(k, x.kk); return s === 'f' || s === 'a'; }).length; }
