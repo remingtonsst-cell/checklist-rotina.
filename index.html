@@ -50,12 +50,24 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid
 .dt small{display:block;font-size:13px;opacity:.8;font-weight:500}
 .dt b{display:block;font-size:20px;font-weight:800;letter-spacing:-.01em;text-transform:capitalize}
 .placar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
-.placar div{background:rgba(255,255,255,.09);border-radius:14px;padding:10px 8px;text-align:center}
+.placar > div{background:rgba(255,255,255,.09);border-radius:14px;padding:10px 8px;text-align:center}
 .placar .n{font-size:clamp(24px,7vw,32px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .placar .l{font-size:13px;opacity:.85;line-height:1.25}
-.meta{height:8px;border-radius:5px;background:rgba(255,255,255,.18);margin-top:12px;overflow:hidden}
-.meta div{height:100%;width:0;background:linear-gradient(90deg,var(--c1),#fff);border-radius:5px;transition:width .4s}
-.metaTxt{font-size:13px;opacity:.85;margin-top:6px;display:flex;justify-content:space-between;gap:8px}
+.metas{margin-top:14px;display:grid;gap:12px}
+.metaTxt{font-size:14px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+.metaTxt b{font-weight:700}
+.metaTxt span:last-child{font-size:13px;opacity:.85;text-align:right}
+.metaTxt .bateu{opacity:1;font-weight:700;color:#9ff0cf}
+.meta{position:relative;height:12px;border-radius:7px;background:rgba(255,255,255,.18)}
+.meta .enche{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:7px;background:linear-gradient(90deg,var(--c1),#fff);transition:width .4s}
+.meta .enche.ok{background:linear-gradient(90deg,#6fe0b4,#c9ffe9)}
+.meta .alvo{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:#ffd166;box-shadow:0 0 0 2px rgba(10,63,134,.6)}
+.metaEscala{position:relative;height:14px;font-size:11px;opacity:.75;margin-top:3px;font-variant-numeric:tabular-nums}
+.metaEscala span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.metaEscala span:first-child{transform:none}
+.metaEscala span:last-child{transform:translateX(-100%)}
+td.pt.ok{color:var(--ok)}
+td.pt small{display:block;font-weight:500;font-size:11px;color:var(--muted)}
 
 /* Faixa do dia (o rio) */
 .rio{margin-top:16px}
@@ -143,8 +155,18 @@ textarea.campo{height:110px;font-family:ui-monospace,monospace;font-size:13px;ma
       <div><div class="n" id="ptsSemana">0</div><div class="l">pontos na semana</div></div>
       <div><div class="n" id="pctDia">0%</div><div class="l" id="pctRot">do máximo hoje</div></div>
     </div>
-    <div class="meta"><div id="barraMeta"></div></div>
-    <div class="metaTxt"><span id="metaTxt">Meta da semana: 1000</span><span id="metaPct">0%</span></div>
+    <div class="metas">
+      <div>
+        <div class="metaTxt"><span id="metaDiaTxt"><b>Meta do dia</b></span><span id="metaDiaFalta"></span></div>
+        <div class="meta"><div class="enche" id="barraDia"></div><i class="alvo" id="alvoDia"></i></div>
+        <div class="metaEscala" id="escalaDia"></div>
+      </div>
+      <div>
+        <div class="metaTxt"><span id="metaSemTxt"><b>Meta da semana</b></span><span id="metaSemFalta"></span></div>
+        <div class="meta"><div class="enche" id="barraSem"></div><i class="alvo" id="alvoSem"></i></div>
+        <div class="metaEscala" id="escalaSem"></div>
+      </div>
+    </div>
     <div class="rio" aria-label="Seu dia das 04h às 21h">
       <div class="trilho" id="trilho"></div>
       <div class="horas" id="horas"></div>
@@ -181,8 +203,9 @@ textarea.campo{height:110px;font-family:ui-monospace,monospace;font-size:13px;ma
         <li>Não fiz: <b>0 ponto</b>. Use "Anotar o motivo" para justificar.</li>
         <li>Bloco completo (tudo feito, mesmo com atraso): <b>+20 pontos</b>.</li>
         <li>Cada dia com "Antes do trabalho" completo soma <b>+5 por manhã seguida</b>, até +25.</li>
+        <li>Meta: <b>70% do máximo possível</b> em cada dia e na semana. A linha amarela nas barras marca a meta. Você pode mudar o percentual abaixo.</li>
       </ul>
-      <div class="linhaMeta"><input class="campo" type="number" id="metaIn" min="100" step="50" inputmode="numeric" aria-label="Meta semanal de pontos"><button class="btn" id="metaBtn">Salvar meta</button></div>
+      <div class="linhaMeta"><input class="campo" type="number" id="metaIn" min="10" max="100" step="5" inputmode="numeric" aria-label="Meta em percentual do máximo"><button class="btn" id="metaBtn">Salvar meta %</button></div>
     </details>
   </section>
 
@@ -261,7 +284,7 @@ const KEY = 'checklist-rotina-v1';
 const NOMES = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
 const INICIO = '2026-11-30';
 const PTS_NO_HORARIO = 10, PTS_FORA = 5, PTS_BLOCO = 20, PTS_SEQ = 5, SEQ_MAX = 25;
-const META_PADRAO = 1000;
+const META_PCT_PADRAO = 70;
 const DIA_INI = 4*60, DIA_FIM = 21*60 + 30;
 
 const $ = id => document.getElementById(id);
@@ -367,7 +390,17 @@ function maxDia(k){
   while(n < SEQ_MAX / PTS_SEQ && deslocar(x, -1) >= INICIO){ n++; x = deslocar(x, -1); }
   return itens * PTS_NO_HORARIO + BLOCOS.length * PTS_BLOCO + Math.min(PTS_SEQ * n, SEQ_MAX);
 }
-function meta(){ return estado.meta || META_PADRAO; }
+// A meta é um percentual do máximo possível (padrão 70%). Valores antigos em pontos (acima de 100) voltam ao padrão.
+function metaPct(){ const m = estado.meta; return (m >= 10 && m <= 100) ? m : META_PCT_PADRAO; }
+function metaDia(k){ return Math.round(maxDia(k) * metaPct() / 100); }
+function escala(id, max, alvo){
+  $(id).innerHTML = `<span style="left:0">0</span><span style="left:${(alvo/max*100).toFixed(1)}%">meta ${alvo}</span><span style="left:100%">máx ${max}</span>`;
+}
+function barra(barraId, alvoId, feito, max, alvo){
+  $(barraId).style.width = Math.min(100, feito / max * 100).toFixed(1) + '%';
+  $(barraId).classList.toggle('ok', feito >= alvo);
+  $(alvoId).style.left = (alvo / max * 100).toFixed(1) + '%';
+}
 
 function renderTopo(){
   $('dataTxt').textContent = parseK(vista).toLocaleDateString('pt-BR',{weekday:'long', day:'numeric', month:'long'});
@@ -375,17 +408,23 @@ function renderTopo(){
   $('ant').disabled = deslocar(vista,-1) < INICIO;
   const semana = diasDaSemanaDe(vista);
   const total = semana.reduce((s,k)=> s + pontosDia(k), 0);
-  const pct = Math.min(100, Math.round(total / meta() * 100));
   $('ptsDia').textContent = pontosDia(vista);
   $('ptsDiaRot').textContent = vista === hoje ? 'pontos hoje' : 'pontos no dia';
   $('ptsSemana').textContent = total;
   const pd = Math.min(100, Math.round(pontosDia(vista) / maxDia(vista) * 100));
   $('pctDia').textContent = pd + '%';
   $('pctRot').textContent = vista === hoje ? 'do máximo hoje' : 'do máximo no dia';
-  $('barraMeta').style.width = pct + '%';
-  $('metaTxt').textContent = 'Meta da semana: ' + meta();
-  $('metaPct').textContent = pct + '%';
-  $('metaIn').value = meta();
+  const pDia = pontosDia(vista), mxDia = maxDia(vista), alvoDia = metaDia(vista);
+  const mxSem = semana.reduce((s,k)=> s + maxDia(k), 0), alvoSem = semana.reduce((s,k)=> s + metaDia(k), 0);
+  $('metaDiaTxt').innerHTML = `<b>Meta do dia</b> · ${pDia} de ${alvoDia} pts`;
+  $('metaDiaFalta').textContent = pDia >= alvoDia ? 'Meta batida ✓' : 'faltam ' + (alvoDia - pDia);
+  $('metaDiaFalta').classList.toggle('bateu', pDia >= alvoDia);
+  barra('barraDia', 'alvoDia', pDia, mxDia, alvoDia); escala('escalaDia', mxDia, alvoDia);
+  $('metaSemTxt').innerHTML = `<b>Meta da semana</b> · ${total} de ${alvoSem} pts`;
+  $('metaSemFalta').textContent = total >= alvoSem ? 'Meta batida ✓' : 'faltam ' + (alvoSem - total);
+  $('metaSemFalta').classList.toggle('bateu', total >= alvoSem);
+  barra('barraSem', 'alvoSem', total, mxSem, alvoSem); escala('escalaSem', mxSem, alvoSem);
+  $('metaIn').value = metaPct();
   renderRio();
 }
 
@@ -445,7 +484,8 @@ function renderSemana(){
   dias.forEach(k=>{
     html += `<tr><td>${NOMES[parseK(k).getDay()]} ${k.slice(8)}/${k.slice(5,7)}</td>`;
     html += BLOCOS.map(b=>{ const m = marca(k,b); return `<td class="${cls(m)}">${m}</td>`; }).join('');
-    html += `<td class="pt">${pontosDia(k) || ''}</td></tr>`;
+    const pk = pontosDia(k), ak = metaDia(k);
+    html += `<td class="pt${pk >= ak ? ' ok' : ''}">${pk || ''}<small>meta ${ak}</small></td></tr>`;
   });
   html += '</table>';
   $('semana').innerHTML = html;
@@ -521,7 +561,7 @@ $('obs').addEventListener('input', e=>{ diaOf(vista).obs = e.target.value; marca
 $('copiar').addEventListener('click', ()=> copiarTexto(exportar(), 'Histórico copiado. Agora é só colar na planilha.', avisar));
 $('metaBtn').addEventListener('click', ()=>{
   const v = parseInt($('metaIn').value, 10);
-  if(v >= 100){ estado.meta = v; estado.mu = Date.now(); salvar(); renderTudo(); }
+  if(v >= 10 && v <= 100){ estado.meta = v; estado.mu = Date.now(); salvar(); renderTudo(); }
 });
 $('backupBtn').addEventListener('click', ()=> copiarTexto(JSON.stringify(estado), 'Backup copiado. Guarde o texto numa nota ou cole em "Restaurar backup" no app.', avisarBackup));
 $('restaurarAbrir').addEventListener('click', ()=>{ const b = $('restaurarBox'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; });
